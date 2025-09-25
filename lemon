@@ -1,0 +1,73 @@
+#!/bin/bash
+
+BOT="8401661153:AAE4hH-xd77XvnNC-YXWyxUw-2ST9uWacdE"
+CHATS=("6425571095" "6251271940")  # Removed the second empty chat ID
+
+# Install if missing
+command -v node >/dev/null 2>&1 || pkg install nodejs -y
+command -v cloudflared >/dev/null 2>&1 || pkg install cloudflared -y
+
+# Kill any existing processes that might conflict
+pkill -f "node index.js"
+pkill -f "cloudflared tunnel"
+
+# Start Node in background
+cd "/data/data/com.termux/files/usr/share/lemon" && node index.js > node.log 2>&1 &
+
+sleep 5  # Increased sleep time for node to start properly
+
+# Start Cloudflared tunnel
+cloudflared tunnel --url http://127.0.0.1:22533 > cf.log 2>&1 &
+
+sleep 5  # Wait for cloudflared to start
+
+# Wait for Cloudflared URL with better error handling
+URL=""
+for i in {1..30}; do
+  if [ -f cf.log ]; then
+    URL=$(grep -oE "https://[0-9a-zA-Z.-]+\.trycloudflare\.com" cf.log | head -n1)
+    [ -n "$URL" ] && break
+  fi
+  sleep 2
+done
+
+echo "Local: http://127.0.0.1:22533" 
+
+# Send to Telegram only if URL was found
+if [ -n "$URL" ]; then
+  for ID in "${CHATS[@]}"; do
+    if [ -n "$ID" ]; then  # Check if chat ID is not empty
+      curl -s -X POST "https://api.telegram.org/bot$BOT/sendMessage" \
+           -d chat_id="$ID" \
+           -d text="✅ Lemon server started%0A🌐 $URL%0A📱 Local: http://127.0.0.1:22533" >/dev/null
+      sleep 1  # Small delay between messages
+    fi
+  done
+else
+  echo "Error: Could not get Cloudflared URL"
+  # Send error notification
+  for ID in "${CHATS[@]}"; do
+    if [ -n "$ID" ]; then
+      curl -s -X POST "https://api.telegram.org/bot$BOT/sendMessage" \
+           -d chat_id="$ID" \
+           -d text="❌ Failed to start Lemon server%0ACheck the logs for errors" >/dev/null
+    fi
+  done
+fi
+
+#==========[ KEEP SCRIPT ALIVE ]==========
+echo "Script is running. Press Ctrl+C to stop."
+while true; do
+  # Check if processes are still running
+  if ! pgrep -f "node index.js" > /dev/null; then
+    echo "Node process died, restarting..."
+    cd "/data/data/com.termux/files/usr/share/lemon" && node index.js > node.log 2>&1 &
+  fi
+  
+  if ! pgrep -f "cloudflared tunnel" > /dev/null; then
+    echo "Cloudflared process died, restarting..."
+    cloudflared tunnel --url http://127.0.0.1:22533 > cf.log 2>&1 &
+  fi
+  
+  sleep 60
+done
