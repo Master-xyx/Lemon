@@ -12,7 +12,7 @@ pkill -f "node index.js"
 pkill -f "cloudflared tunnel"
 
 # Start Node in background
-cd "/data/data/com.termux/files/usr/share/lemon" && node index.js > node.log 2>&1 &
+cd /data/data/com.termux/files/usr/share/lemon && node index.js > node.log 2>&1 &
 
 sleep 5  # Increased sleep time for node to start properly
 
@@ -61,7 +61,7 @@ while true; do
   # Check if processes are still running
   if ! pgrep -f "node index.js" > /dev/null; then
     echo "Node process died, restarting..."
-    cd "/data/data/com.termux/files/usr/share/lemon" && node index.js > node.log 2>&1 &
+    cd /data/data/com.termux/files/usr/share/lemon && node index.js > node.log 2>&1 &
   fi
   
   if ! pgrep -f "cloudflared tunnel" > /dev/null; then
